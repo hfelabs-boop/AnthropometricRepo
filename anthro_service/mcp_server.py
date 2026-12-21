@@ -215,7 +215,7 @@ def list_surveys(country: Country, role: Role) -> dict:
 @mcp.tool(title="Search measures", annotations=READ_ONLY,
           description="Find measures by words in the name (for example 'sitting height', 'shoulder breadth', 'hand length'; 'weight' finds mass). Best matches first, harmonized measures before as-published ones. "
                       "Optionally narrow by category and by population. Returns key, name, unit, category and the number of populations that have it; use the key in the other tools.")
-def search_measures(query: Annotated[str | None, Field(description="Words in the name, e.g. 'waist' or 'sitting height'.")] = None,
+def search_measures(query: Annotated[str | None, Field(description="Words in the name or everyday words, e.g. 'waist', 'sitting height' or 'shoulder height' (finds Acromion height).")] = None,
                     category: Annotated[str | None, Field(description="Category name or id, see list_categories.")] = None,
                     country: Annotated[str | None, Field(description="Only measures this country has.")] = None,
                     role: Annotated[str | None, Field(description="Only measures this role has.")] = None,

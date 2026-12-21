@@ -312,10 +312,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Words in the name, e.g. `waist hip` or `sitting height`.",
+              "description": "Words in the name or everyday words, e.g. `waist hip`, `sitting height` or `shoulder height` (finds Acromion height).",
               "title": "Q"
             },
-            "description": "Words in the name, e.g. `waist hip` or `sitting height`."
+            "description": "Words in the name or everyday words, e.g. `waist hip`, `sitting height` or `shoulder height` (finds Acromion height)."
           },
           {
             "name": "category",

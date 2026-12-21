@@ -3,6 +3,7 @@
 import { h, $, $$, fmtInt, fmtNum, fmtFixed, describe, debounce, dataTable, toCSV, download, readHash, writeHash, toast } from "./util.js";
 import { query, objects } from "./db.js";
 import { histogram, scatter } from "./charts.js";
+import { plainName, plainWords } from "./plainnames.js";
 
 const DS_COLOR = { ansur_1988: "--s1", ansur_ii_2012: "--s2", asran_2015: "--s3", usaf_1967: "--s4" };
 const DS_SHORT = { ansur_1988: "ANSUR 1988", ansur_ii_2012: "ANSUR II 2012", asran_2015: "ASRAN 2015", usaf_1967: "USAF 1967" };
@@ -58,7 +59,7 @@ export async function initExplore() {
   const measureOptions = (selected, { includeBlank = false } = {}) => {
     const cats = [...new Set(measures.map(m => m.category))];
     return [includeBlank ? h("option", { value: "" }, "—") : null, ...cats.map(c => h("optgroup", { label: c },
-      measures.filter(m => m.category === c).map(m => h("option", { value: m.key, selected: m.key === selected }, `${m.label} (${m.unit})`))))];
+      measures.filter(m => m.category === c).map(m => h("option", { value: m.key, selected: m.key === selected }, `${m.label}${plainName(m.key) ? ` · ${plainName(m.key)}` : ""} (${m.unit})`))))];
   };
 
   function renderSidebar() {
@@ -104,12 +105,12 @@ export async function initExplore() {
     const f = ($("#ex-col-filter").value || "").toLowerCase();
     const cats = [...new Set(measures.map(m => m.category))];
     $("#ex-columns").replaceChildren(...cats.flatMap(c => {
-      const ms = measures.filter(m => m.category === c && (!f || m.label.toLowerCase().includes(f)));
+      const ms = measures.filter(m => m.category === c && (!f || `${m.label} ${plainWords(m.key)}`.toLowerCase().includes(f)));
       if (!ms.length) return [];
       return [h("div", { class: "cat" }, c), ...ms.map(m => h("label", { class: "check" },
         h("input", { type: "checkbox", checked: st.cols.includes(m.key), onchange: e => {
           st.cols = e.target.checked ? [...st.cols, m.key] : st.cols.filter(x => x !== m.key); run(); } }),
-        h("span", { class: "lbl" }, m.label), h("span", { class: "n" }, m.unit)))];
+        h("span", { class: "lbl", title: plainName(m.key) || null }, m.label), h("span", { class: "n" }, m.unit)))];
     }));
   }
   $("#ex-col-filter").addEventListener("input", renderColumns);

@@ -1,6 +1,7 @@
 // Measures dictionary: every harmonized measure, where it comes from, and quick stats per survey.
 import { h, $, fmtNum, fmtInt, dataTable } from "./util.js";
 import { objects } from "./db.js";
+import { plainName, plainWords } from "./plainnames.js";
 
 const DS = [["ansur_1988", "ANSUR 88"], ["ansur_ii_2012", "ANSUR II"], ["asran_2015", "ASRAN"], ["usaf_1967", "USAF 67"]];
 
@@ -17,7 +18,7 @@ export async function initMeasures() {
 
   function render() {
     const q = qIn.value.toLowerCase(), cat = catSel.value;
-    const list = measures.filter(m => (!cat || m.category === cat) && (!q || `${m.label} ${m.key} ${m.category}`.toLowerCase().includes(q)));
+    const list = measures.filter(m => (!cat || m.category === cat) && (!q || `${m.label} ${m.key} ${m.category} ${plainWords(m.key)}`.toLowerCase().includes(q)));
     const cols = ["Measure", "Category", "Unit", ...DS.map(d => d[1]), "People", "Mean (men)", "Mean (women)", "SQL column"];
     const rows = list.map(m => [m.label, m.category, m.unit, ...DS.map(([id]) => perDs[id]?.[m.key] || 0),
       (bySex.M?.[`${m.key}__n`] || 0) + (bySex.F?.[`${m.key}__n`] || 0), bySex.M?.[`${m.key}__mean`], bySex.F?.[`${m.key}__mean`], m.key]);
@@ -27,7 +28,7 @@ export async function initMeasures() {
         cellRender: (c, v, r) => {
           if (c === "Measure") {
             const m = byLabel[v];
-            return h("span", {}, h("a", { href: `#/explore?m=${m.key}` }, v), m.note ? h("div", { class: "small muted" }, m.note) : null);
+            return h("span", {}, h("a", { href: `#/explore?m=${m.key}` }, v), plainName(m.key) ? h("div", { class: "small" }, plainName(m.key)) : null, m.note ? h("div", { class: "small muted" }, m.note) : null);
           }
           if (DS.some(d => d[1] === c)) return v ? h("span", { class: "avail yes", title: `${fmtInt(v)} people` }, `✓ ${fmtInt(v)}`) : h("span", { class: "avail no", "aria-label": "not measured" }, "—");
           if (c === "SQL column") return h("code", {}, v);

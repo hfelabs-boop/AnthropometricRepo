@@ -4,8 +4,9 @@
 import { h, $, $$, fmtInt, fmtNum, fmtFixed, dataTable, toCSV, download, readHash, writeHash, toast, mixPercentiles, rowDist } from "./util.js";
 import { objects } from "./db.js";
 import { dotplot } from "./charts.js";
-import { bodyMap, valueCard } from "./mannequin.js";
+import { bodyMap, valueCard, specFor } from "./mannequin.js";
 import { categoryOf, categoryOrder } from "./measurecat.js";
+import { plainName, plainWords } from "./plainnames.js";
 
 const SEX_COLOR = { M: "--s1", F: "--s2", both: "--s3" };
 const SEX_LABEL = { M: "Men", F: "Women", both: "Mixed / not stated" };
@@ -77,7 +78,11 @@ export async function initCompare() {
   const catOf = k => categoryOf(k, M[k]?.category);
   const catNames = categoryOrder([...new Set(measureKeys.map(catOf))]);
   const catCount = Object.fromEntries(catNames.map(c => [c, measureKeys.filter(k => catOf(k) === c).length]));
-  const searchText = k => `${label(k)} ${k.replace(/^other:/, "").replace(/_/g, " ")} ${catOf(k)}`.toLowerCase();
+  // Where a measure is taken ("Vertical distance from the floor to the acromion (tip of the shoulder).") and its everyday name, for the selected measure.
+  const whereOf = k => { const s = specFor(k, "M"); return s.kind === "exact" ? s.desc.replace(/\.?$/, ".") : ""; };
+  // The search also reads where the harmonized measures are taken, so "shoulder floor" finds Acromion height.
+  const searchText = k => `${label(k)} ${k.replace(/^other:/, "").replace(/_/g, " ")} ${catOf(k)} ${plainWords(k)} ${M[k] ? whereOf(k) : ""}`.toLowerCase();
+  const aboutOf = k => [plainName(k), whereOf(k)].filter(Boolean);
   const searchIndex = new Map(measureKeys.map(k => [k, searchText(k)]));
   let measureQuery = "";
   const countries = [...new Set(roll.map(r => r.country))].sort();
@@ -184,8 +189,8 @@ export async function initCompare() {
       shown.forEach((k, i) => {
         if (!st.cat && (i === 0 || catOf(shown[i - 1]) !== catOf(k))) rows.push(h("div", { class: "mpick-cat", role: "presentation" }, catOf(k)));
         rows.push(h("button", { type: "button", role: "option", tabindex: "-1", class: "mpick-opt" + (i === active ? " active" : ""), "aria-selected": String(k === st.m), "data-k": k,
-          title: `${nameOf(k)} · ${unitOf(k)} · ${one ? `sexes: ${badge(k)}` : `${badge(k)} country/role groups`}`, onclick: () => pick(k) },
-          h("span", { class: "mpick-name" }, nameOf(k)), h("span", { class: "mpick-n" }, badge(k))));
+          title: `${nameOf(k)}${plainName(k) ? ` (${plainName(k)})` : ""} · ${unitOf(k)} · ${one ? `sexes: ${badge(k)}` : `${badge(k)} country/role groups`}`, onclick: () => pick(k) },
+          h("span", { class: "mpick-name" }, nameOf(k), plainName(k) ? h("small", { class: "mpick-plain" }, plainName(k)) : null), h("span", { class: "mpick-n" }, badge(k))));
       });
       list.replaceChildren(...(rows.length ? rows : [h("div", { class: "empty small", style: { padding: "10px" } }, keys.length ? "No measure matches. Try one word, or choose All categories." : `No measures with data for ${shownWhere()} with the current filters.`)]));
     };
@@ -205,9 +210,10 @@ export async function initCompare() {
     refresh();
     return h("div", { class: "field mpick" }, h("label", {}, "3. Measure"),
       h("div", { class: "mpick-sel" }, h("b", {}, nameOf(st.m)), h("span", { class: "small muted" }, ` ${catOf(st.m)} · ${unitOf(st.m)}${M[st.m] ? "" : " · as published"}`),
+        aboutOf(st.m).length ? h("div", { class: "mpick-about" }, aboutOf(st.m).join(" · ")) : null,
         avail.has(st.m) ? null : h("div", { class: "small", style: { color: "var(--warn)" } }, `No data for ${shownWhere()}${measureHere(st.m) ? " with the current filters" : ""}. Pick another measure.`)),
       catSel, input, count, list,
-      h("span", { class: "small muted" }, `Type any words of the name (waist, hand breadth, skinfold). ${one ? "The letters show which sexes have data." : "The number is how many country/role groups have the measure."}`));
+      h("span", { class: "small muted" }, `Type any words of the name or everyday words (shoulder height, armpit, seat depth). ${one ? "The letters show which sexes have data." : "The number is how many country/role groups have the measure."}`));
   }
 
   let moreOpen = false, typeTimer = 0, keyed = false;
@@ -463,6 +469,8 @@ export async function initCompare() {
     }
     const get = (k, sx) => { const r = grp.get(`${k}|${sx}`); return r && okRow(r) ? r : null; };
     const dLabel = label;
+    // Copied tables are read by people who may not know the landmark names: "Acromion height (shoulder height, standing)".
+    const copyName = k => { const p = plainName(k); return dLabel(k) + (p ? ` (${p.charAt(0).toLowerCase()}${p.slice(1)})` : ""); };
     const published = k => ["M", "F", "both"].map(sx => grp.get(`${k}|${sx}`)?.measure_label).find(Boolean) || "";
     const unit = unitOf(st.m), name = dLabel(st.m), title = $("#cmp-title").textContent;
     const comb = surveysOf(st.country, st.role).filter(inCombined);
@@ -481,7 +489,8 @@ export async function initCompare() {
         `P5/P95 ±${fmtHW((est ? CI_ESTIMATED : CI_REPORTED) * r.sd / Math.sqrt(r.n_total), unit)} ${unit} (95% confidence)`);
     };
     const info = selRows.length ? h("div", { class: "cmp-design-info" },
-      h("div", { class: "cmp-info-head" }, h("b", {}, name), ` · ${unit}`),
+      h("div", { class: "cmp-info-head" }, h("b", {}, name), ` · ${unit}`, plainName(st.m) ? h("span", { class: "cmp-plain" }, ` · ${plainName(st.m)}`) : null),
+      whereOf(st.m) ? h("div", { class: "small" }, whereOf(st.m)) : null,
       ...selRows.map(r => h("div", { class: "cmp-relitem" }, h("span", {}, `${SEX_LABEL[r.sex]}: n ${r.n_total ? fmtInt(r.n_total) : "not given"}`), relTag(r.reliability, r.reliability_note),
         okRow(r) ? null : h("span", { class: "small muted" }, "(hidden by the filters)"),
         r.reliability_note ? h("span", { class: "small muted" }, r.reliability_note) : null, precision(r))),
@@ -538,7 +547,8 @@ export async function initCompare() {
         groupRows && (i === 0 || catOf(rows[i - 1]) !== catOf(k)) ? h("tr", { class: "cat" }, h("td", { colspan: 2 + head2.length }, catOf(k))) : null,
         h("tr", { class: k === st.m ? "cur" : "" },
           h("td", {}, h("button", { type: "button", class: "linklike", title: published(k) && published(k) !== dLabel(k) ? `Show on the body charts. Printed in the source as: ${published(k)}` : "Show this measure on the body charts", onclick: () => { st.m = k; render(); } }, dLabel(k)),
-            gradeMark(k) ? h("span", { class: "muted", title: gradeOf(k) === "low" ? "Low reliability" : "Medium reliability" }, gradeMark(k)) : null),
+            gradeMark(k) ? h("span", { class: "muted", title: gradeOf(k) === "low" ? "Low reliability" : "Medium reliability" }, gradeMark(k)) : null,
+            plainName(k) ? h("small", { class: "cmp-plain-row" }, plainName(k)) : null),
           h("td", {}, unitOf(k)),
           head2.map(([sx, p]) => {
             const r = get(k, sx);
@@ -560,10 +570,10 @@ export async function initCompare() {
     const copyHTML = () => `<table style="border-collapse:collapse"><thead><tr>${th(capText, ` colspan="${width}"`)}</tr>`
       + `<tr>${th("Measure", ' rowspan="2"')}${th("Unit", ' rowspan="2"')}${tSexes.map(sx => th(SEX_LABEL[sx], ' colspan="3"', "center")).join("")}</tr>`
       + `<tr>${head2.map(([, , l]) => th(l, "", "right")).join("")}</tr></thead><tbody>`
-      + rows.map(k => `<tr>${td(dLabel(k) + gradeMark(k))}${td(unitOf(k))}${head2.map(([sx, p]) => td(copyCell(k, sx, p), true)).join("")}</tr>`).join("")
+      + rows.map(k => `<tr>${td(copyName(k) + gradeMark(k))}${td(unitOf(k))}${head2.map(([sx, p]) => td(copyCell(k, sx, p), true)).join("")}</tr>`).join("")
       + foots.map(f => `<tr><td colspan="${width}" style="${css};font-size:9pt">${esc(f)}</td></tr>`).join("") + "</tbody></table>";
     const copyText = () => [[capText], ["Measure", "Unit", ...head2.map(([sx, , l]) => `${SEX_LABEL[sx]} ${l}`)],
-      ...rows.map(k => [dLabel(k) + gradeMark(k), unitOf(k), ...head2.map(([sx, p]) => copyCell(k, sx, p))]), ...foots.map(f => [f])].map(r => r.join("\t")).join("\n");
+      ...rows.map(k => [copyName(k) + gradeMark(k), unitOf(k), ...head2.map(([sx, p]) => copyCell(k, sx, p))]), ...foots.map(f => [f])].map(r => r.join("\t")).join("\n");
     const copy = async () => {
       try {
         await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([copyHTML()], { type: "text/html" }), "text/plain": new Blob([copyText()], { type: "text/plain" }) })]);
@@ -574,9 +584,9 @@ export async function initCompare() {
     };
     const csvNum = (v, u) => v == null ? "" : u === "mm" ? Math.round(v) : +fmtFixed(v, u === "ratio" ? 2 : 1).replace(/,/g, "");
     lastExportName = `${slug(title)}-design-values.csv`;
-    lastExport = !rows.length ? null : () => toCSV(["country", "role", "survey", "measure", "unit",
+    lastExport = !rows.length ? null : () => toCSV(["country", "role", "survey", "measure", "in_plain_words", "unit",
       ...tSexes.flatMap(sx => [...PCTS.map(([, l]) => `${SEX_LABEL[sx]} ${l}`), `${SEX_LABEL[sx]} estimated`, `${SEX_LABEL[sx]} reliability`, `${SEX_LABEL[sx]} reliability note`]), "sources"],
-      rows.map(k => [st.country, st.role, title.split(" · ").slice(2).join(" · ") || "all surveys combined", dLabel(k), unitOf(k),
+      rows.map(k => [st.country, st.role, title.split(" · ").slice(2).join(" · ") || "all surveys combined", dLabel(k), plainName(k), unitOf(k),
         ...tSexes.flatMap(sx => {
           const r = get(k, sx), raw = grp.get(`${k}|${sx}`);
           return [...PCTS.map(([p]) => csvNum(r?.[p], unitOf(k))), r ? r.pct_estimated ?? "" : "", raw ? `${REL[raw.reliability]}${r ? "" : " (hidden)"}` : "", raw?.reliability_note ?? ""];

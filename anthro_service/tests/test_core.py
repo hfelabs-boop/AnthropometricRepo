@@ -24,6 +24,7 @@ from anthro_service import ApiError, BadRequest, NotFound, Repo, get_repo  # noq
 from anthro_service import formats, snapshot  # noqa: E402
 from anthro_service.core import DISCLAIMER, VINTAGE_YEARS, quantile, row_dist, slug  # noqa: E402
 from anthro_service.measurecat import category_of  # noqa: E402
+from anthro_service.plainnames import plain_name, plain_words  # noqa: E402
 
 REPO = get_repo()
 
@@ -352,6 +353,17 @@ class Search(unittest.TestCase):
         self.assertEqual(self.keys("seat depth", 1), ["buttock_popliteal_length"])
         self.assertFalse(any("garment" in m["key"] for m in REPO.measures(q="arm")))  # 'arm' is not a word start in 'garment'
         self.assertTrue(REPO.measures(q="HEAD"))  # case does not matter
+
+    def test_everyday_words_find_landmark_measures(self):
+        # "Acromion height" is the standing shoulder height (floor to the tip of the shoulder): people search for it as shoulder height
+        self.assertEqual(self.keys("shoulder height", 2), ["acromion_height", "acromion_height_sitting"])
+        self.assertEqual(self.keys("shoulder height standing", 1), ["acromion_height"])
+        found = REPO.measures(q="shoulder height", country="United States", role="Army", sex="M", limit=1)[0]
+        self.assertEqual((found["key"], found["in_plain_words"]), ("acromion_height", "Shoulder height, standing"))
+        self.assertEqual(REPO.measure("acromion_height")["in_plain_words"], "Shoulder height, standing")
+        self.assertIn("other:axilla_height", self.keys("armpit height", 5))
+        self.assertIn("other:patella_top_height", self.keys("kneecap", 10))
+        self.assertIsNone(REPO.measure("chest_circumference")["in_plain_words"])  # a plain name needs no everyday name
 
     def test_filters_and_flags(self):
         self.assertTrue(all("harmonized" in m for m in REPO.measures(limit=5)))
@@ -791,6 +803,26 @@ class Categories(unittest.TestCase):
         bad = [(k, a, b) for (k, _), a, b in zip(keys, js, py) if a != b]
         self.assertEqual(bad, [], bad[:5])
         self.assertGreater(len(keys), 500)
+
+
+class EverydayNames(unittest.TestCase):
+    def test_same_as_the_website(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        with tempfile.TemporaryDirectory() as t:
+            shutil.copy(ROOT / "site/js/plainnames.js", Path(t) / "plainnames.mjs")
+            (Path(t) / "run.mjs").write_text(
+                "import {plainName, plainWords} from './plainnames.mjs';\nimport fs from 'fs';\n"
+                "const keys = JSON.parse(fs.readFileSync(0, 'utf8'));\n"
+                "console.log(JSON.stringify(keys.map(k => [plainName(k), plainWords(k)])));\n")
+            keys = list(REPO._measures)
+            out = subprocess.run([node, str(Path(t) / "run.mjs")], input=json.dumps(keys), capture_output=True, text=True, check=True).stdout
+        js = json.loads(out)
+        py = [[plain_name(k), plain_words(k)] for k in keys]
+        bad = [(k, a, b) for k, a, b in zip(keys, js, py) if a != b]
+        self.assertEqual(bad, [], bad[:5])
+        self.assertGreater(sum(1 for n, _ in py if n), 100)  # many as-published names carry a landmark word
 
 
 class Formats(unittest.TestCase):

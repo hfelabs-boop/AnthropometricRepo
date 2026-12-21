@@ -304,7 +304,7 @@ def create_app(data_dir: str | None = None) -> FastAPI:
     @v1.get("/measures", tags=["catalog"], response_model=list[M.MeasureItem], summary="Search measures", responses={200: {"description": "JSON by default; CSV with format=csv.", "content": {"text/csv": TABLE[200]["content"]["text/csv"]}}},
             description="Measures with data, filtered by words in the name (`q`; whole words and common synonyms such as weight = mass, width = breadth), category, and optionally by population. "
                         "Best matches first: harmonized measures before as-published ones. `X-Total-Count` gives the number of matches before `limit`.")
-    def measures(response: Response, q: Annotated[str | None, Query(description="Words in the name, e.g. `waist hip` or `sitting height`.")] = None,
+    def measures(response: Response, q: Annotated[str | None, Query(description="Words in the name or everyday words, e.g. `waist hip`, `sitting height` or `shoulder height` (finds Acromion height).")] = None,
                  category: Annotated[str | None, Query(description="Category name or id, e.g. `seated` (see /v1/categories).")] = None,
                  country: str | None = None, role: str | None = None, sex: str | None = None,
                  limit: Annotated[int | None, Query(ge=1, le=1000)] = None, format: Annotated[Literal["json", "csv"], Query()] = "json"):

@@ -24,9 +24,10 @@ from pathlib import Path
 from statistics import NormalDist
 
 from .measurecat import category_of, category_order
+from .plainnames import plain_name, plain_words
 
 VERSION = "1.2.0"
-CALC_REVISION = 2  # bump when the maths, rounding or response contents change: part of data_version
+CALC_REVISION = 3  # bump when the maths, rounding or response contents change: part of data_version
 REPOSITORY = "https://github.com/hfelabs-boop/AnthropometricRepo"
 ATTRIBUTION = (
     "Compiled from published surveys; every value lists its sources. Open datasets: ANSUR 1988 and ANSUR II (US Army, public domain, via the "
@@ -71,6 +72,13 @@ PHRASE_KEYS = {
     "chest width": ["chest_breadth"], "head size": ["head_circumference", "head_length", "head_breadth"],
     "height": ["stature"], "body height": ["stature"], "standing height": ["stature"], "tall": ["stature"], "how tall": ["stature"],
     "lower leg": ["popliteal_height", "knee_height_sitting"], "body mass": ["mass"], "body weight kg": ["mass"],
+    "shoulder height": ["acromion_height", "acromion_height_sitting"], "standing shoulder height": ["acromion_height"],
+    "shoulder height standing": ["acromion_height"], "sitting shoulder height": ["acromion_height_sitting"],
+    "shoulder height sitting": ["acromion_height_sitting"], "seated shoulder height": ["acromion_height_sitting"],
+    "shoulder height from floor": ["acromion_height"], "shoulder height floor": ["acromion_height"],
+    "neck height": ["cervicale_height"], "hip height": ["trochanterion_height", "iliocristale_height"], "seat height": ["popliteal_height"],
+    "upper arm length": ["acromion_radiale_length", "shoulder_elbow_length"], "forearm length": ["radiale_stylion_length"],
+    "arm span": ["span"], "face width": ["bizygomatic_breadth"], "face length": ["menton_sellion_length"],
 }
 SEX_NAMES = {"M": "men", "F": "women", "both": "mixed / not stated"}
 DEFAULT_PERCENTILES = (5, 50, 95)
@@ -504,7 +512,7 @@ class Repo:
         for k, m in self._measures.items():
             if k not in self._cover or (cat and m["category"] != cat) or (only_other and m["harmonized"]):
                 continue
-            hay = f"{m['name']} {k.replace('other:', '').replace('_', ' ')} {m['category']}".lower()
+            hay = f"{m['name']} {k.replace('other:', '').replace('_', ' ')} {m['category']} {plain_words(k)}".lower()
             if pats and k not in phrase and not all(any(p.search(hay) for p in group) for group in pats):
                 continue
             groups = self._cover[k]  # (country, role) groups; k is in _cover (checked above)
@@ -520,7 +528,7 @@ class Repo:
             exact = sum((2 if group[0] in words else 1) for group in alts if any(a in words for a in group))
             rank = (phrase.index(k) if k in phrase else len(phrase), -exact, not m["harmonized"], -len(groups), order.index(m["category"]), m["name"].lower()) if text else \
                    (order.index(m["category"]), not m["harmonized"], -len(groups), m["name"].lower())
-            out.append((rank, {"key": k, "name": m["name"], "category": m["category"], "unit": m["unit"], "note": m["note"], "harmonized": m["harmonized"], "populations": len(groups)}))
+            out.append((rank, {"key": k, "name": m["name"], "in_plain_words": plain_name(k) or None, "category": m["category"], "unit": m["unit"], "note": m["note"], "harmonized": m["harmonized"], "populations": len(groups)}))
         out.sort(key=lambda x: x[0])
         items = [x[1] for x in out]
         return items[: int(limit)] if limit else items
@@ -537,6 +545,7 @@ class Repo:
         if k not in self._cover:
             raise NotFound(f"'{k}' has no values in the combined data.", "It exists only as a mean in single surveys: ask for it with design-values and survey=<id>.")
         m = dict(self._measures[k])
+        m["in_plain_words"] = plain_name(k) or None
         m["harmonized"] = m.pop("harmonized", False)
         pops = []
         for (c, role) in sorted(self._cover[k]):
